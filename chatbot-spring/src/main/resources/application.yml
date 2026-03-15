@@ -29,26 +29,27 @@ spring:
       password: redis123
       timeout: 60000ms
 
-  # Spring AI - OpenAI
+  # Spring AI - Ollama (local, không cần API key)
   ai:
-    openai:
-      api-key: ${OPENAI_API_KEY}
+    ollama:
+      base-url: http://localhost:11434   # Ollama mặc định chạy port này
       chat:
         options:
-          model: gpt-4o-mini
+          model: deepseek-r1:7b          # Thay bằng version bạn đã pull (deepseek-r1:14b, v.v.)
           temperature: 0.7
-          max-tokens: 2048
+          num-predict: 2048
       embedding:
         options:
-          model: text-embedding-3-small
+          model: nomic-embed-text        # Model embedding nhẹ, chạy local
 
-    # pgvector
+    # pgvector — dimension phải khớp với embedding model
+    # nomic-embed-text: 768 | mxbai-embed-large: 1024 | all-minilm: 384
     vectorstore:
       pgvector:
         initialize-schema: true
         index-type: HNSW
         distance-type: COSINE_DISTANCE
-        dimensions: 1536
+        dimensions: 768                  # nomic-embed-text dùng 768 dimensions
 
   # File upload
   servlet:

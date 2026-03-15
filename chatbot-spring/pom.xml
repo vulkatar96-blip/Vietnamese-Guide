@@ -53,10 +53,10 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
-        <!-- Spring AI - OpenAI (LLM + Embedding) -->
+        <!-- Spring AI - Ollama (LLM + Embedding, chạy local) -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-openai-spring-boot-starter</artifactId>
+            <artifactId>spring-ai-ollama-spring-boot-starter</artifactId>
         </dependency>
 
         <!-- Spring AI - pgvector (Vector Store) -->

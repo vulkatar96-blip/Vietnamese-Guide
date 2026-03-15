@@ -1,12 +1,12 @@
-# Chatbot Spring Boot — RAG với pgvector + Redis
+# Chatbot Spring Boot — RAG với pgvector + Redis + Ollama
 
 ## Kiến trúc
 
 ```
 User → REST API → ChatService
-                     ├── Redis (lịch sử hội thoại)
-                     ├── pgvector (tìm kiếm tài liệu)
-                     └── OpenAI GPT (sinh câu trả lời)
+                     ├── Redis          (lịch sử hội thoại)
+                     ├── pgvector       (tìm kiếm tài liệu ngữ nghĩa)
+                     └── Ollama local   (Deepseek chat + nomic-embed-text)
 ```
 
 ## Yêu cầu
@@ -14,34 +14,56 @@ User → REST API → ChatService
 - Java 21+
 - Maven 3.8+
 - Docker & Docker Compose
-- OpenAI API Key
+- Ollama đang chạy local
+
+## Chuẩn bị Ollama
+
+```bash
+# Kiểm tra Ollama đang chạy
+curl http://localhost:11434/api/tags
+
+# Pull embedding model (nếu chưa có)
+ollama pull nomic-embed-text
+
+# Kiểm tra model Deepseek đã có
+ollama list
+```
+
+> **Lưu ý:** Deepseek dùng để chat, `nomic-embed-text` dùng để tạo embedding cho RAG.
+> Hai model này bắt buộc phải có trước khi chạy app.
+
+---
 
 ## Khởi động
 
-### 1. Start infrastructure
+### 1. Start PostgreSQL + Redis
 ```bash
 docker-compose up -d
 ```
 
-### 2. Kiểm tra containers đã chạy
+### 2. Chạy ứng dụng (không cần API key)
 ```bash
-docker-compose ps
-```
-
-### 3. Cấu hình API Key
-```bash
-export OPENAI_API_KEY=sk-your-key-here
-```
-
-### 4. Chạy ứng dụng
-```bash
-./mvnw spring-boot:run
+mvn spring-boot:run
 ```
 
 Hoặc build jar:
 ```bash
-./mvnw clean package -DskipTests
+mvn clean package -DskipTests
 java -jar target/chatbot-0.0.1-SNAPSHOT.jar
+```
+
+---
+
+## Đổi model Deepseek
+
+Mở `src/main/resources/application.yml`, sửa dòng:
+```yaml
+spring:
+  ai:
+    ollama:
+      chat:
+        options:
+          model: deepseek-r1:7b   # ← đổi thành deepseek-r1:14b hoặc bất kỳ model nào trong `ollama list`
 ```
 
 ---
@@ -49,10 +71,9 @@ java -jar target/chatbot-0.0.1-SNAPSHOT.jar
 ## API Endpoints
 
 ### Health Check
+```bash
+curl http://localhost:8080/api/health
 ```
-GET /api/health
-```
-Kiểm tra kết nối PostgreSQL và Redis.
 
 ---
 
@@ -85,7 +106,7 @@ curl -X DELETE http://localhost:8080/api/chat/user-001
 **Upload một file:**
 ```bash
 curl -X POST http://localhost:8080/api/documents/upload \
-  -F "file=@/path/to/your/document.pdf"
+  -F "file=@/path/to/document.pdf"
 ```
 
 **Upload nhiều files:**
@@ -95,23 +116,28 @@ curl -X POST http://localhost:8080/api/documents/upload-batch \
   -F "files=@doc2.docx"
 ```
 
-Hỗ trợ định dạng: PDF, Word (.docx), TXT, HTML, Markdown
+Hỗ trợ: PDF, Word (.docx), TXT, HTML, Markdown
 
 ---
 
-## Luồng hoạt động RAG
+## Luồng RAG hoạt động như thế nào
 
 ```
-1. Upload tài liệu → Tika đọc nội dung → Chia thành chunks
-2. Mỗi chunk → OpenAI Embedding → Vector → Lưu vào pgvector
+INDEXING (làm 1 lần khi upload file):
+File → Tika đọc nội dung → Chia chunks ~512 token
+→ nomic-embed-text tạo vector 768 chiều
+→ Lưu vào pgvector
 
-3. User hỏi → Embedding câu hỏi → Tìm top-5 chunks giống nhất
-4. Prompt = System + History (Redis) + Context (chunks) + Câu hỏi
-5. Gửi prompt lên GPT-4o-mini → Trả lời
-6. Lưu Q&A vào Redis history
+QUERYING (mỗi lần user hỏi):
+Câu hỏi → nomic-embed-text → vector
+→ pgvector tìm top-5 chunks gần nhất
+→ Prompt = System + History (Redis) + Context (chunks) + Câu hỏi
+→ Deepseek sinh câu trả lời
+→ Lưu Q&A vào Redis
 ```
 
 ## Tools hữu ích
 
 - **RedisInsight**: http://localhost:8001 — Xem data Redis trực quan
 - **pgAdmin**: Kết nối `localhost:5432` để xem bảng `vector_store`
+- **Ollama UI**: https://github.com/ollama/ollama — Quản lý models
